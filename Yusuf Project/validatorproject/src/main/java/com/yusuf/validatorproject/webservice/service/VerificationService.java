@@ -1,7 +1,6 @@
 package com.yusuf.validatorproject.webservice.service;
 
-
-
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.yusuf.validatorproject.webservice.model.TrialSignupRequest;
 import com.yusuf.validatorproject.webservice.model.VerificationResponse;
 import lombok.extern.slf4j.Slf4j;
@@ -9,33 +8,35 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.web.reactive.function.client.WebClient;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
-import tools.jackson.databind.ObjectMapper;
 
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 @Slf4j
 @Service
 public class VerificationService {
 
-    @Value("${openai.api.key}")
+    @Value("${openai.api.key:#{null}}")
     private String apiKey;
 
     private final WebClient webClient = WebClient.builder().baseUrl("https://api.openai.com/v1").build();
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     public VerificationResponse verifySignup(TrialSignupRequest request) {
-        log.info("Starting signup verification processing for email: {} and company: {}", request.getEmail(), request.getCompanyName());
+        String company = Optional.ofNullable(request.getCompanyName()).orElse("");
+        String email = Optional.ofNullable(request.getEmail()).orElse("");
+        log.info("Starting signup verification processing for email: {} and company: {}", email, company);
         VerificationResponse response = new VerificationResponse();
 
         // Rule: Default bypass for textellent
-        if (request.getCompanyName().equalsIgnoreCase("textellent") || request.getEmail().contains("@textellent.com")) {
+        if (company.equalsIgnoreCase("textellent") || email.toLowerCase().endsWith("@textellent.com")) {
             log.info("Bypass rule triggered: 'textellent' detected. Skipping external AI verification.");
             response.setSpam("no");
             response.setConfidence("high");
             response.setReason("Internal company default bypass rule applied.");
-            response.setResult("Passed");
+            response.setResult("passed");
             return response;
         }
 
@@ -92,8 +93,8 @@ public class VerificationService {
 
             response.setSpam("no");
             response.setConfidence("low");
-            response.setReason("Network error calling AI verification system (" + e.getStatusCode() + "). Handed over to Vetting.");
-            response.setResult("Vetting");
+            response.setReason("Network error calling AI verification system (" + e.getStatusCode() + "). Handed over to vetting.");
+            response.setResult("vetting");
             return response;
 
         } catch (Exception e) {
@@ -102,7 +103,7 @@ public class VerificationService {
             response.setSpam("no");
             response.setConfidence("low");
             response.setReason("Error calling AI verification system: " + e.getMessage());
-            response.setResult("Vetting");
+            response.setResult("vetting");
             return response;
         }
     }
@@ -112,11 +113,11 @@ public class VerificationService {
         String confidence = aiResult.getConfidence().toLowerCase();
 
         if (spam.equals("no") && confidence.equals("high")) {
-            aiResult.setResult("Passed");
+            aiResult.setResult("passed");
         } else if (spam.equals("yes") && confidence.equals("high")) {
-            aiResult.setResult("Failed");
+            aiResult.setResult("failed");
         } else {
-            aiResult.setResult("Vetting");
+            aiResult.setResult("vetting");
         }
 
         log.info("Final verification state computed: [Result: {}, Spam: {}, Confidence: {}]",
